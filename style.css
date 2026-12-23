@@ -17,6 +17,7 @@ label input, label select, label textarea { display: block; width: 100%; margin-
 #grid td button { width: 100%; padding: 0; font-size: 12px; border-radius: 6px; }
 #grid .busy { background: #d92d20; border-color: #d92d20; color: #fff; }
 #grid .free { background: transparent; opacity: .6; }
+#grid .low { background: #92d050; border-color: #92d050; color: #000; opacity: 1; }
 #grid .past { opacity: .25; }
 header h1 { font-size: 22px; }
 header button { padding: 8px 10px; white-space: nowrap; }

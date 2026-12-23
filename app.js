@@ -18,6 +18,36 @@ function loadSchedule() {
 }
 let schedule = loadSchedule();
 
+// lowSlots: окна шаблона со сниженной ценой; overrides: цена окна на конкретную дату
+const DEFAULT_PRICES = { base: 16000, low: 12000, lowSlots: [[], [], [], [], [], [], []], overrides: {} };
+function loadPrices() {
+  try {
+    const saved = JSON.parse(localStorage.getItem('prices'));
+    if (saved?.lowSlots?.length === 7) return saved;
+  } catch { /* повреждённое значение: берём стандартное */ }
+  return structuredClone(DEFAULT_PRICES);
+}
+let prices = loadPrices();
+let priceTouched = false; // доктор вписал цену руками, не перетираем её
+
+const money = (n) => `${n.toLocaleString('ru-RU')} руб.`;
+const weekday = (ms) => (new Date(ms).getDay() + 6) % 7;
+const overlapsSlot = (a, start) => start < endOf(a) && a.start < start + SLOT_MINUTES * 60000;
+
+// Цена окна: правка на дату, затем шаблон, иначе обычная
+function slotPrice(start) {
+  const day = new Date(start).setHours(0, 0, 0, 0);
+  const times = schedule[weekday(start)];
+  const time = toInput(start).slice(11);
+  // Сдвинутый приём берёт цену окна, которое он задевает
+  const slot = times.includes(time) ? time
+    : times.find((t) => overlapsSlot({ start, duration: SLOT_MINUTES }, atTime(day, t)));
+  const at = slot ? atTime(day, slot) : start;
+  return prices.overrides[toInput(at)]
+    ?? (slot && prices.lowSlots[weekday(start)].includes(slot) ? prices.low : prices.base);
+}
+const priceOf = (a) => a.price ?? slotPrice(a.start);
+
 // Сдвиг по календарю, а не на 24 часа: так не ломается при переводе часов
 const addDays = (ms, n) => new Date(ms).setDate(new Date(ms).getDate() + n);
 const mondayOf = (ms) => {
@@ -71,11 +101,10 @@ function renderGrid() {
     a.status !== 'cancelled' && a.start >= weekStart && a.start < addDays(weekStart, 7));
   // Воскресенье показываем, только если в нём что-то есть
   const count = schedule[6].length || inWeek.some((a) => a.start >= days[6]) ? 7 : 6;
-  const overlaps = (a, start) => start < endOf(a) && a.start < start + SLOT_MINUTES * 60000;
   // Своя строка нужна только записи, которая не задевает ни одного типового окна
   const extra = inWeek.filter((a) => {
     const day = new Date(a.start).setHours(0, 0, 0, 0);
-    return !schedule[(new Date(day).getDay() + 6) % 7].some((t) => overlaps(a, atTime(day, t)));
+    return !schedule[weekday(day)].some((t) => overlapsSlot(a, atTime(day, t)));
   });
   const times = [...new Set([...schedule.flat(), ...extra.map((a) => toInput(a.start).slice(11))])].sort();
 
@@ -91,7 +120,7 @@ function renderGrid() {
       const start = atTime(day, time);
       // В типовом окне показываем всё, что с ним пересекается, вне шаблона только внеплановые
       const busy = schedule[i].includes(time)
-        ? inWeek.find((a) => overlaps(a, start))
+        ? inWeek.find((a) => overlapsSlot(a, start))
         : extra.find((a) => a.start === start);
       if (busy) {
         const b = el('button', toInput(busy.start).slice(11), 'busy');
@@ -100,9 +129,10 @@ function renderGrid() {
         b.onclick = () => openView(busy.id);
         td.append(b);
       } else if (schedule[i].includes(time)) {
-        const b = el('button', '+', start < Date.now() ? 'free past' : 'free');
+        const price = slotPrice(start);
+        const b = el('button', '+', `free${price < prices.base ? ' low' : ''}${start < Date.now() ? ' past' : ''}`);
         b.type = 'button';
-        b.setAttribute('aria-label', `Свободно ${fmtDay.format(start)} ${time}`);
+        b.setAttribute('aria-label', `Свободно ${fmtDay.format(start)} ${time}, ${money(price)}`);
         b.onclick = () => openForm(undefined, start);
         td.append(b);
       }
@@ -111,6 +141,7 @@ function renderGrid() {
     return tr;
   });
   $('grid').replaceChildren(head, ...rows);
+  $('legend').textContent = `Красное занято. Свободное: белое ${money(prices.base)}, зелёное дешевле (${money(prices.low)}).`;
   const short = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short' });
   $('weekTitle').textContent = `${short.format(weekStart)} – ${short.format(days[6])}`;
 }
@@ -137,13 +168,19 @@ function renderList() {
 }
 
 function openSchedule() {
-  $('scheduleFields').replaceChildren(...DAY_NAMES.map((name, i) => {
-    const input = el('input');
-    input.value = schedule[i].join(', ');
-    const label = el('label', name);
+  const field = (title, className, times) => {
+    const input = el('input', undefined, className);
+    input.value = times.join(', ');
+    const label = el('label', title);
     label.append(input);
     return label;
-  }));
+  };
+  $('basePrice').value = prices.base;
+  $('lowPrice').value = prices.low;
+  $('scheduleFields').replaceChildren(...DAY_NAMES.flatMap((name, i) => [
+    field(`${name}: время приёма`, 'times', schedule[i]),
+    field(`${name}: из них по сниженной цене`, 'lowTimes', prices.lowSlots[i]),
+  ]));
   $('scheduleDlg').showModal();
 }
 
@@ -160,11 +197,16 @@ function parseTimes(text) {
 
 function saveSchedule(event) {
   event.preventDefault();
-  const next = [...$('scheduleFields').querySelectorAll('input')].map((i) => parseTimes(i.value));
-  const bad = next.indexOf(null);
-  if (bad >= 0) return alert(`Проверь время в строке «${DAY_NAMES[bad]}». Пример: 9:00, 10:15`);
+  const read = (selector) => [...$('scheduleFields').querySelectorAll(selector)].map((i) => parseTimes(i.value));
+  const next = read('.times');
+  const lowSlots = read('.lowTimes');
+  const bad = next.findIndex((t, i) => !t || !lowSlots[i] || lowSlots[i].some((x) => !t.includes(x)));
+  if (bad >= 0) return alert(`Проверь «${DAY_NAMES[bad]}»: пример 9:00, 10:15. Время со сниженной ценой должно быть и в расписании.`);
+  const nextPrices = { ...prices, base: Number($('basePrice').value), low: Number($('lowPrice').value), lowSlots };
   try {
     localStorage.setItem('schedule', JSON.stringify(next));
+    localStorage.setItem('prices', JSON.stringify(nextPrices));
+    prices = nextPrices;
   } catch (e) {
     return alert(`Не удалось сохранить: ${e.message}`);
   }
@@ -179,7 +221,7 @@ function openView(id) {
   const c = clientOf(a);
   $('viewName').textContent = c.name;
   const fields = [['Дата', fmtDay.format(a.start)], ['Время', timeRange(a)],
-    ['Телефон', c.phone || 'не указан'], ['Статус', STATUSES[a.status]], ['Пометка', a.note || 'нет']];
+    ['Телефон', c.phone || 'не указан'], ['Стоимость', a.clientId === null ? 'нет' : money(priceOf(a))], ['Статус', STATUSES[a.status]], ['Пометка', a.note || 'нет']];
   $('viewFields').replaceChildren(...fields.flatMap(([k, v]) => [el('dt', k), el('dd', v)]));
   $('cancelAppt').hidden = a.status === 'cancelled';
   $('viewDlg').showModal();
@@ -203,6 +245,9 @@ function openForm(a, slot) {
   $('duration').value = a?.duration ?? 50;
   $('status').value = a?.status ?? 'planned';
   $('note').value = a?.note ?? '';
+  priceTouched = Boolean(a); // у готовой записи цена уже оговорена
+  $('price').value = a ? (a.clientId === null ? '' : priceOf(a)) : slotPrice(new Date($('start').value).getTime());
+  $('slotPriceBtn').hidden = !(slot && !a);
   $('formDlg').showModal();
 }
 
@@ -213,6 +258,9 @@ function fillClient() {
   const blocked = $('clientId').value === BLOCKED;
   $('patientFields').hidden = blocked;
   $('name').required = !blocked;
+  $('priceLabel').hidden = blocked;
+  $('price').required = !blocked;
+  if (!blocked && !$('price').value && $('start').value) $('price').value = slotPrice(new Date($('start').value).getTime());
 }
 
 // Два интервала пересекаются, если каждый начинается раньше, чем кончается другой
@@ -240,6 +288,7 @@ async function saveForm(event) {
     duration: Number($('duration').value),
     status: $('status').value,
     note: $('note').value.trim(),
+    price: blocked ? null : Number($('price').value),
   };
   const busy = findOverlap(appt);
   if (busy && !confirm(`Пересечение с записью ${timeRange(busy)}. Всё равно сохранить?`)) return;
@@ -252,6 +301,20 @@ async function saveForm(event) {
   $('formDlg').close();
   weekStart = mondayOf(appt.start); // показываем неделю сохранённой записи
   await refresh();
+}
+
+function saveSlotPrice() {
+  const start = $('start').value;
+  if (!start || !$('price').value || !$('price').checkValidity()) return alert('Укажи время и цену.');
+  const next = { ...prices, overrides: { ...prices.overrides, [start]: Number($('price').value) } };
+  try {
+    localStorage.setItem('prices', JSON.stringify(next));
+  } catch (e) {
+    return alert(`Не удалось сохранить: ${e.message}`);
+  }
+  prices = next;
+  $('formDlg').close();
+  render();
 }
 
 async function cancelAppointment() {
@@ -271,7 +334,7 @@ async function makeBackup() {
   if (password.length < 10) return alert('Пароль должен быть не короче 10 символов.');
   if (password !== $('password2').value) return alert('Пароли не совпадают.');
   try {
-    const text = await encryptBackup({ ...await readAll(), schedule }, password);
+    const text = await encryptBackup({ ...await readAll(), schedule, prices }, password);
     const date = toInput(Date.now()).slice(0, 10);
     backupFile = new File([text], `priem-${date}.json`, { type: 'application/json' });
     $('saveFileBtn').hidden = false;
@@ -314,6 +377,10 @@ async function restoreBackup() {
       localStorage.setItem('schedule', JSON.stringify(data.schedule));
       schedule = data.schedule;
     }
+    if (data.prices?.lowSlots?.length === 7) {
+      localStorage.setItem('prices', JSON.stringify(data.prices));
+      prices = data.prices;
+    }
     $('backupDlg').close();
     await refresh();
     alert('Данные восстановлены.');
@@ -332,6 +399,11 @@ $('editBtn').onclick = () => {
 };
 $('cancelAppt').onclick = cancelAppointment;
 $('clientId').onchange = fillClient;
+$('price').oninput = () => { priceTouched = true; };
+$('start').onchange = () => {
+  if (!priceTouched && $('start').value) $('price').value = slotPrice(new Date($('start').value).getTime());
+};
+$('slotPriceBtn').onclick = saveSlotPrice;
 $('form').onsubmit = saveForm;
 $('prevWeek').onclick = () => { weekStart = addDays(weekStart, -7); render(); };
 $('nextWeek').onclick = () => { weekStart = addDays(weekStart, 7); render(); };
