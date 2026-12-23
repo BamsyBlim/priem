@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- Запрещаем любые внешние запросы: всё только со своего адреса -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Приёмы">
+<title>Приёмы</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Приёмы</h1>
+  <button id="backupBtn" type="button">Копия</button>
+  <button id="addBtn" type="button" class="primary">+ Запись</button>
+</header>
+<p class="warn">Тестовая версия: вноси только выдуманных пациентов.</p>
+<label class="check"><input type="checkbox" id="showPast"> Показать прошедшие дни</label>
+<main id="list"></main>
+
+<dialog id="viewDlg">
+  <h2 id="viewName"></h2>
+  <dl id="viewFields"></dl>
+  <div class="row">
+    <button type="button" data-close>Закрыть</button>
+    <button type="button" id="cancelAppt" class="danger">Отменить приём</button>
+    <button type="button" id="editBtn" class="primary">Изменить</button>
+  </div>
+</dialog>
+
+<dialog id="formDlg">
+  <form id="form">
+    <h2 id="formTitle"></h2>
+    <label>Пациент<select id="clientId"></select></label>
+    <label>Имя<input id="name" required maxlength="100" autocomplete="off"></label>
+    <label>Телефон<input id="phone" type="tel" maxlength="30" autocomplete="off"></label>
+    <label>Дата и время<input id="start" type="datetime-local" required></label>
+    <label>Длительность, мин<input id="duration" type="number" min="10" max="480" step="5" required></label>
+    <label>Статус<select id="status"></select></label>
+    <label>Организационная пометка<textarea id="note" rows="2" maxlength="300" placeholder="Не содержание сессии"></textarea></label>
+    <div class="row">
+      <button type="button" data-close>Закрыть</button>
+      <button type="submit" class="primary">Сохранить</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="backupDlg">
+  <h2>Резервная копия</h2>
+  <p>Пароль не короче 10 символов. Забудешь его, и копию не открыть.</p>
+  <label>Пароль<input id="password" type="password" autocomplete="off"></label>
+  <label>Повтори пароль (для сохранения)<input id="password2" type="password" autocomplete="off"></label>
+  <button type="button" id="exportBtn" class="primary">Создать копию</button>
+  <button type="button" id="saveFileBtn" hidden>Сохранить файл</button>
+  <hr>
+  <label>Восстановить из файла<input id="importFile" type="file"></label>
+  <button type="button" id="importBtn" class="danger">Восстановить</button>
+  <button type="button" data-close>Закрыть</button>
+</dialog>
+<script src="db.js"></script>
+<script src="backup.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

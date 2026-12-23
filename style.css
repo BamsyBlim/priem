@@ -1,0 +1,23 @@
+:root { color-scheme: light dark; --accent: #2f6f6a; --line: #8884; }
+* { box-sizing: border-box; }
+body { font: -apple-system-body; font-family: -apple-system, system-ui, sans-serif; margin: 0 auto; max-width: 600px;
+  padding: calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 24px); }
+header, .row { display: flex; gap: 8px; align-items: center; }
+header h1 { flex: 1; margin: 0; }
+button, input, select, textarea { font: inherit; font-size: 17px; min-height: 44px; border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; }
+button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+button.danger { color: #d33; }
+label { display: block; margin: 10px 0; }
+label input, label select, label textarea { display: block; width: 100%; margin-top: 4px; }
+label.check input { display: inline; width: auto; min-height: 0; }
+.warn { font-size: 14px; opacity: .7; }
+h3 { font-size: 15px; margin: 20px 0 6px; }
+h3::first-letter { text-transform: uppercase; }
+.item { display: flex; gap: 10px; width: 100%; margin-bottom: 6px; text-align: left; align-items: center; }
+.item span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item.cancelled b, .item.cancelled span { text-decoration: line-through; opacity: .5; }
+dialog { width: min(94vw, 500px); max-height: 90dvh; border: 1px solid var(--line); border-radius: 16px; }
+dialog button { margin-top: 6px; }
+.row { justify-content: flex-end; flex-wrap: wrap; }
+dd { margin: 0 0 10px; overflow-wrap: anywhere; white-space: pre-wrap; }
+dt { font-size: 13px; opacity: .6; }
