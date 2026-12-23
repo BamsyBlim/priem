@@ -9,7 +9,17 @@ button.primary { background: var(--accent); color: #fff; border-color: var(--acc
 button.danger { color: #d33; }
 label { display: block; margin: 10px 0; }
 label input, label select, label textarea { display: block; width: 100%; margin-top: 4px; }
-label.check input { display: inline; width: auto; min-height: 0; }
+.week { justify-content: space-between; margin-bottom: 8px; }
+#weekTitle { flex: 1; }
+#grid { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 2px; }
+#grid th { font-size: 12px; font-weight: 500; }
+#grid th:first-child { width: 42px; }
+#grid td button { width: 100%; padding: 0; font-size: 12px; border-radius: 6px; }
+#grid .busy { background: #d92d20; border-color: #d92d20; color: #fff; }
+#grid .free { background: transparent; opacity: .6; }
+#grid .past { opacity: .25; }
+header h1 { font-size: 22px; }
+header button { padding: 8px 10px; white-space: nowrap; }
 .warn { font-size: 14px; opacity: .7; }
 h3 { font-size: 15px; margin: 20px 0 6px; }
 h3::first-letter { text-transform: uppercase; }
