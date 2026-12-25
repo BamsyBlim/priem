@@ -13,13 +13,26 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<section id="lock" hidden>
+  <form id="lockForm">
+    <h2 id="lockTitle"></h2>
+    <p id="lockHint" class="warn"></p>
+    <label>Пароль<input id="lockPassword" type="password" autocomplete="off" required></label>
+    <label id="repeatLabel">Повтори пароль<input id="lockPassword2" type="password" autocomplete="off"></label>
+    <button type="submit" id="lockSubmit" class="primary">Войти</button>
+    <button type="button" id="lockCancel">Отмена</button>
+    <button type="button" id="forgotBtn">Забыл пароль</button>
+  </form>
+</section>
+
+<div id="app" hidden>
 <header>
   <h1>Приёмы</h1>
   <button id="scheduleBtn" type="button">График</button>
   <button id="backupBtn" type="button">Копия</button>
   <button id="addBtn" type="button" class="primary">+ Запись</button>
 </header>
-<p class="warn">Тестовая версия: вноси только выдуманных пациентов.</p>
+<p class="warn" id="backupAge"></p>
 <nav class="row week">
   <button type="button" id="prevWeek" aria-label="Предыдущая неделя">‹</button>
   <button type="button" id="weekTitle"></button>
@@ -28,6 +41,12 @@
 <table id="grid"></table>
 <p class="warn" id="legend"></p>
 <main id="list"></main>
+
+<footer class="row">
+  <button type="button" id="passwordBtn">Сменить пароль</button>
+  <button type="button" id="lockBtn">Заблокировать</button>
+</footer>
+</div>
 
 <dialog id="viewDlg">
   <h2 id="viewName"></h2>
@@ -89,5 +108,6 @@
 <script src="db.js"></script>
 <script src="backup.js"></script>
 <script src="app.js"></script>
+<script src="lock.js"></script>
 </body>
 </html>

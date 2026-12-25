@@ -348,6 +348,7 @@ async function saveBackupFile() {
   if (navigator.canShare?.({ files: [backupFile] })) {
     try {
       await navigator.share({ files: [backupFile] });
+      backupDone();
     } catch (e) {
       if (e.name !== 'AbortError') alert(`Не удалось сохранить: ${e.message}`);
     }
@@ -358,6 +359,12 @@ async function saveBackupFile() {
   link.download = backupFile.name;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  backupDone();
+}
+
+function backupDone() {
+  localStorage.setItem('lastBackup', Date.now());
+  showBackupAge();
 }
 
 async function restoreBackup() {
@@ -422,4 +429,3 @@ $('importBtn').onclick = restoreBackup;
 
 navigator.storage?.persist?.(); // просим систему не удалять данные при нехватке места
 navigator.serviceWorker?.register('sw.js');
-refresh().catch((e) => alert(`Не удалось открыть базу: ${e?.message ?? e}`));

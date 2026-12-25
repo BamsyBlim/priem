@@ -32,3 +32,7 @@ dialog button { margin-top: 6px; }
 .row { justify-content: flex-end; flex-wrap: wrap; }
 dd { margin: 0 0 10px; overflow-wrap: anywhere; white-space: pre-wrap; }
 dt { font-size: 13px; opacity: .6; }
+[hidden] { display: none !important; }
+body.covered { visibility: hidden; }
+#lock button { width: 100%; margin-top: 8px; }
+footer { margin-top: 24px; }
