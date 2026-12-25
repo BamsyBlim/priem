@@ -1,7 +1,7 @@
 'use strict';
 // Service worker: кэширует файлы приложения, чтобы оно открывалось без интернета.
 // Сначала сеть (чтобы приходили обновления), при ошибке берём из кэша.
-const CACHE = 'priem-v5';
+const CACHE = 'priem-v6';
 const FILES = ['./', 'index.html', 'style.css', 'db.js', 'backup.js', 'app.js', 'lock.js', 'manifest.webmanifest', 'icon.png'];
 
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES))));

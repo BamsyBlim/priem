@@ -95,7 +95,7 @@ function render() {
   renderList();
 }
 
-const PX_PER_MIN = 0.9; // масштаб: час = 54 px
+const PX_PER_MIN = 0.6; // масштаб: час = 36 px
 const minuteOf = (ms) => new Date(ms).getHours() * 60 + new Date(ms).getMinutes();
 const toMinutes = (time) => time.split(':').reduce((h, m) => h * 60 + Number(m), 0);
 
@@ -159,7 +159,8 @@ function renderGrid() {
     for (const { a, lane } of blocks) {
       const b = el('button', undefined, 'busy');
       b.type = 'button';
-      b.append(el('span', fmtTime.format(a.start)), el('span', fmtTime.format(endOf(a))));
+      b.append(el('span', fmtTime.format(a.start)));
+      if (a.duration >= 45) b.append(el('span', fmtTime.format(endOf(a)))); // в низком блоке место только для начала
       b.setAttribute('aria-label', `Занято ${fmtDay.format(a.start)} ${timeRange(a)}`);
       b.onclick = () => openView(a.id);
       place(b, minuteOf(a.start), a.duration);

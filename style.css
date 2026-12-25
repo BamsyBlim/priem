@@ -15,9 +15,9 @@ label input, label select, label textarea { display: block; width: 100%; margin-
 .cal-row > b { flex: 1; font-size: 12px; font-weight: 500; text-align: center; }
 .cal-row .axis { flex: 0 0 34px; position: relative; font-size: 11px; }
 .axis span { position: absolute; top: 0; }
-/* линия на каждый час: 54px = 60 минут */
-.day { flex: 1; min-width: 0; position: relative; background: repeating-linear-gradient(var(--line) 0 1px, transparent 1px 54px); }
-#grid button { position: absolute; left: 0; width: 100%; min-height: 0; padding: 0; font-size: 11px; line-height: 1.2; border-radius: 5px; overflow: hidden; }
+/* линия на каждый час: 36px = 60 минут */
+.day { flex: 1; min-width: 0; position: relative; background: repeating-linear-gradient(var(--line) 0 1px, transparent 1px 36px); }
+#grid button { position: absolute; left: 0; width: 100%; min-height: 0; padding: 0; font-size: 10px; line-height: 1.2; border-radius: 5px; overflow: hidden; }
 #grid .busy { background: #d92d20; border: 1px solid #fff; color: #fff; display: flex; flex-direction: column; justify-content: space-between; align-items: center; font-weight: 600; }
 #grid .free { background: transparent; color: inherit; border: 1px dashed #888; }
 #grid .low { background: #92d050; border: 1px solid #92d050; color: #000; }
