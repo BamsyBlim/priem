@@ -11,14 +11,17 @@ label { display: block; margin: 10px 0; }
 label input, label select, label textarea { display: block; width: 100%; margin-top: 4px; }
 .week { justify-content: space-between; margin-bottom: 8px; }
 #weekTitle { flex: 1; }
-#grid { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 2px; }
-#grid th { font-size: 12px; font-weight: 500; }
-#grid th:first-child { width: 42px; }
-#grid td button { width: 100%; padding: 0; font-size: 12px; border-radius: 6px; }
-#grid .busy { background: #d92d20; border-color: #d92d20; color: #fff; }
-#grid .free { background: transparent; opacity: .6; }
-#grid .low { background: #92d050; border-color: #92d050; color: #000; opacity: 1; }
-#grid .past { opacity: .25; }
+.cal-row { display: flex; gap: 2px; }
+.cal-row > b { flex: 1; font-size: 12px; font-weight: 500; text-align: center; }
+.cal-row .axis { flex: 0 0 34px; position: relative; font-size: 11px; }
+.axis span { position: absolute; top: 0; }
+/* линия на каждый час: 54px = 60 минут */
+.day { flex: 1; min-width: 0; position: relative; background: repeating-linear-gradient(var(--line) 0 1px, transparent 1px 54px); }
+#grid button { position: absolute; left: 0; width: 100%; min-height: 0; padding: 0; font-size: 11px; line-height: 1.2; border-radius: 5px; overflow: hidden; }
+#grid .busy { background: #d92d20; border: 1px solid #fff; color: #fff; display: flex; flex-direction: column; justify-content: space-between; align-items: center; font-weight: 600; }
+#grid .free { background: transparent; color: inherit; border: 1px dashed #888; }
+#grid .low { background: #92d050; border: 1px solid #92d050; color: #000; }
+#grid .past { opacity: .35; }
 header h1 { font-size: 22px; }
 header button { padding: 8px 10px; white-space: nowrap; }
 .warn { font-size: 14px; opacity: .7; }

@@ -95,52 +95,82 @@ function render() {
   renderList();
 }
 
+const PX_PER_MIN = 0.9; // масштаб: час = 54 px
+const minuteOf = (ms) => new Date(ms).getHours() * 60 + new Date(ms).getMinutes();
+const toMinutes = (time) => time.split(':').reduce((h, m) => h * 60 + Number(m), 0);
+
 function renderGrid() {
   const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
-  const inWeek = state.appointments.filter((a) =>
-    a.status !== 'cancelled' && a.start >= weekStart && a.start < addDays(weekStart, 7));
+  const weekEnd = addDays(weekStart, 7);
+  const active = state.appointments
+    .filter((a) => a.status !== 'cancelled' && a.start >= weekStart && a.start < weekEnd)
+    .sort((a, b) => a.start - b.start);
   // Воскресенье показываем, только если в нём что-то есть
-  const count = schedule[6].length || inWeek.some((a) => a.start >= days[6]) ? 7 : 6;
-  // Своя строка нужна только записи, которая не задевает ни одного типового окна
-  const extra = inWeek.filter((a) => {
-    const day = new Date(a.start).setHours(0, 0, 0, 0);
-    return !schedule[weekday(day)].some((t) => overlapsSlot(a, atTime(day, t)));
-  });
-  const times = [...new Set([...schedule.flat(), ...extra.map((a) => toInput(a.start).slice(11))])].sort();
+  const count = schedule[6].length || active.some((a) => a.start >= days[6]) ? 7 : 6;
 
-  const head = el('tr');
-  head.append(el('th'));
-  days.slice(0, count).forEach((d, i) => head.append(el('th', `${DAY_NAMES[i]} ${new Date(d).getDate()}`)));
+  // Границы шкалы: от самого раннего начала до самого позднего конца, по целым часам
+  const starts = [...schedule.flat().map(toMinutes), ...active.map((a) => minuteOf(a.start))];
+  const ends = [...schedule.flat().map((t) => toMinutes(t) + SLOT_MINUTES), ...active.map((a) => minuteOf(a.start) + a.duration)];
+  const from = starts.length ? Math.floor(Math.min(...starts) / 60) * 60 : 9 * 60;
+  const to = ends.length ? Math.min(24 * 60, Math.ceil(Math.max(...ends) / 60) * 60) : 18 * 60;
 
-  const rows = times.map((time) => {
-    const tr = el('tr');
-    tr.append(el('th', time));
-    days.slice(0, count).forEach((day, i) => {
-      const td = el('td');
+  const place = (node, minute, duration) => {
+    node.style.top = `${(minute - from) * PX_PER_MIN}px`;
+    if (duration) node.style.height = `${Math.min(duration, to - minute) * PX_PER_MIN}px`;
+    return node;
+  };
+  const column = (className) => {
+    const col = el('div', undefined, className);
+    col.style.height = `${(to - from) * PX_PER_MIN}px`;
+    return col;
+  };
+
+  const head = el('div', undefined, 'cal-row');
+  head.append(el('span', '', 'axis'));
+  const body = el('div', undefined, 'cal-row');
+  const axis = column('axis');
+  for (let m = from; m < to; m += 60) axis.append(place(el('span', `${m / 60}:00`), m));
+  body.append(axis);
+
+  days.slice(0, count).forEach((day, i) => {
+    head.append(el('b', `${DAY_NAMES[i]} ${new Date(day).getDate()}`));
+    const col = column('day');
+    const appts = active.filter((a) => a.start >= day && a.start < addDays(day, 1));
+
+    for (const time of schedule[i]) {
       const start = atTime(day, time);
-      // В типовом окне показываем всё, что с ним пересекается, вне шаблона только внеплановые
-      const busy = schedule[i].includes(time)
-        ? inWeek.find((a) => overlapsSlot(a, start))
-        : extra.find((a) => a.start === start);
-      if (busy) {
-        const b = el('button', toInput(busy.start).slice(11), 'busy');
-        b.type = 'button';
-        b.setAttribute('aria-label', `Занято ${fmtDay.format(busy.start)} ${timeRange(busy)}`);
-        b.onclick = () => openView(busy.id);
-        td.append(b);
-      } else if (schedule[i].includes(time)) {
-        const price = slotPrice(start);
-        const b = el('button', '+', `free${price < prices.base ? ' low' : ''}${start < Date.now() ? ' past' : ''}`);
-        b.type = 'button';
-        b.setAttribute('aria-label', `Свободно ${fmtDay.format(start)} ${time}, ${money(price)}`);
-        b.onclick = () => openForm(undefined, start);
-        td.append(b);
-      }
-      tr.append(td);
+      if (appts.some((a) => overlapsSlot(a, start))) continue; // окно занято, его закроет красный блок
+      const price = slotPrice(start);
+      const b = el('button', time, `free${price < prices.base ? ' low' : ''}${start < Date.now() ? ' past' : ''}`);
+      b.type = 'button';
+      b.setAttribute('aria-label', `Свободно ${fmtDay.format(start)} ${time}, ${money(price)}`);
+      b.onclick = () => openForm(undefined, start);
+      col.append(place(b, toMinutes(time), SLOT_MINUTES));
+    }
+
+    // Записи, поставленные внахлёст, разводим по соседним дорожкам, чтобы не прятали друг друга
+    const lanes = [];
+    const blocks = appts.map((a) => {
+      let lane = lanes.findIndex((busyUntil) => busyUntil <= a.start);
+      if (lane < 0) lane = lanes.length;
+      lanes[lane] = endOf(a);
+      return { a, lane };
     });
-    return tr;
+    for (const { a, lane } of blocks) {
+      const b = el('button', undefined, 'busy');
+      b.type = 'button';
+      b.append(el('span', fmtTime.format(a.start)), el('span', fmtTime.format(endOf(a))));
+      b.setAttribute('aria-label', `Занято ${fmtDay.format(a.start)} ${timeRange(a)}`);
+      b.onclick = () => openView(a.id);
+      place(b, minuteOf(a.start), a.duration);
+      b.style.left = `${(lane / lanes.length) * 100}%`;
+      b.style.width = `${100 / lanes.length}%`;
+      col.append(b);
+    }
+    body.append(col);
   });
-  $('grid').replaceChildren(head, ...rows);
+
+  $('grid').replaceChildren(head, body);
   $('legend').textContent = `Красное занято. Свободное: белое ${money(prices.base)}, зелёное дешевле (${money(prices.low)}).`;
   const short = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short' });
   $('weekTitle').textContent = `${short.format(weekStart)} – ${short.format(days[6])}`;
