@@ -332,7 +332,7 @@ function repeatDefaults() {
   if (repeatTouched || !$('start').value) return;
   const first = new Date($('start').value);
   for (const box of $('weekdays').querySelectorAll('input')) box.checked = Number(box.value) === weekday(first.getTime());
-  if ($('period').value === 'week') $('times').value = 1;
+  if ($('period').value !== 'month') $('times').value = 1;
   const until = new Date(first);
   until.setMonth(until.getMonth() + 3);
   $('until').value = toInput(until.getTime()).slice(0, 10);
@@ -351,8 +351,9 @@ function seriesStarts(first) {
   const days = checkedDays();
   const count = Number($('times').value);
   const monthly = $('period').value === 'month';
+  const every = { week2: 2, week3: 3 }[$('period').value] ?? 1; // берём каждую N-ю неделю
   if (!days.length) return { error: 'Отметь дни недели.' };
-  if (!monthly && count !== days.length) return { error: `В неделю ${count} раз: отметь столько же дней (сейчас ${days.length}).` };
+  if (!monthly && count !== days.length) return { error: `Приёмов за период: ${count}. Отметь столько же дней (сейчас ${days.length}).` };
   const perDay = count / days.length;
   if (monthly && (!Number.isInteger(perDay) || perDay > 4)) {
     return { error: 'В месяц: число приёмов должно делиться на число дней, не больше 4 на каждый день.' };
@@ -366,9 +367,12 @@ function seriesStarts(first) {
   const nth = (ms) => Math.floor((new Date(ms).getDate() - 1) / 7);
   const chosen = new Set(Array.from({ length: perDay }, (_, k) => (Math.min(nth(first), 3) + Math.round((k * 4) / perDay)) % 4));
 
+  // Номер недели от недели первого приёма: 0, 1, 2...
+  const weekNo = (ms) => Math.round((mondayOf(ms) - mondayOf(first)) / (7 * 86400000));
+
   const starts = [];
   for (let n = 0, t = first; t <= last; t = addDays(first, ++n)) {
-    if (days.includes(weekday(t)) && (!monthly || chosen.has(nth(t)))) starts.push(t);
+    if (days.includes(weekday(t)) && (monthly ? chosen.has(nth(t)) : weekNo(t) % every === 0)) starts.push(t);
   }
   return starts.length ? { starts } : { error: 'До этой даты нет ни одного подходящего дня.' };
 }
@@ -562,7 +566,7 @@ DAY_NAMES.forEach((name, i) => {
   box.type = 'checkbox';
   box.value = i;
   // «В неделю»: число раз равно числу отмеченных дней, подставляем сами
-  box.onchange = () => { if ($('period').value === 'week') $('times').value = checkedDays().length || 1; };
+  box.onchange = () => { if ($('period').value !== 'month') $('times').value = checkedDays().length || 1; };
   const label = el('label', name);
   label.prepend(box);
   $('weekdays').append(label);
