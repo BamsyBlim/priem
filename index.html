@@ -54,6 +54,7 @@
   <div class="row">
     <button type="button" data-close>Закрыть</button>
     <button type="button" id="cancelAppt" class="danger">Отменить приём</button>
+    <button type="button" id="cancelSeries" class="danger">Отменить этот и следующие</button>
     <button type="button" id="editBtn" class="primary">Изменить</button>
   </div>
 </dialog>
@@ -70,6 +71,23 @@
     <label>Длительность, мин<input id="duration" type="number" min="10" max="480" step="5" required></label>
     <label id="priceLabel">Стоимость приёма, руб.<input id="price" type="number" min="0" step="1" inputmode="numeric" required></label>
     <button type="button" id="slotPriceBtn">Запомнить цену окна без записи</button>
+    <label id="repeatKindLabel">Повтор<select id="repeatKind">
+      <option value="">Разовый приём</option>
+      <option value="series">Постоянный</option>
+    </select></label>
+    <fieldset id="repeatBox">
+      <label>Сколько раз<input id="times" type="number" min="1" max="28" step="1" inputmode="numeric"></label>
+      <label>Период<select id="period">
+        <option value="week">в неделю</option>
+        <option value="month">в месяц</option>
+      </select></label>
+      <div id="weekdays" class="days"></div>
+      <label>Повторять до<input id="until" type="date"></label>
+    </fieldset>
+    <label id="scopeLabel">Изменения применить<select id="scope">
+      <option value="one">только к этому приёму</option>
+      <option value="next">к этому и следующим</option>
+    </select></label>
     <label>Статус<select id="status"></select></label>
     <label>Организационная пометка<textarea id="note" rows="2" maxlength="300" placeholder="Не содержание сессии"></textarea></label>
     <div class="row">

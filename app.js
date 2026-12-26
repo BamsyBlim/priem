@@ -3,11 +3,28 @@ const STATUSES = { planned: 'Запланирован', done: 'Состоялс�
 const $ = (id) => document.getElementById(id);
 
 const BLOCKED = '-'; // значение в списке пациентов: время занято без пациента
-const SLOT_MINUTES = 50;
+const SLOT_MINUTES = 60;
 const DAY_NAMES = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 const WORKDAY = ['09:00', '10:15', '11:30', '12:45', '15:00', '17:00', '19:00', '21:00'];
 // Индекс 0 = понедельник
-const DEFAULT_SCHEDULE = [WORKDAY, WORKDAY, WORKDAY, WORKDAY, WORKDAY, ['12:00'], []];
+const DEFAULT_SCHEDULE = [WORKDAY, WORKDAY, WORKDAY, WORKDAY, WORKDAY, [], []];
+
+// Разовая правка сохранённого графика: субботнее окно 12:00 убрано
+function dropSaturdaySlot() {
+  if (localStorage.getItem('noSaturdayNoon')) return;
+  for (const [key, pick] of [['schedule', (v) => v], ['prices', (v) => v?.lowSlots]]) {
+    try {
+      const value = JSON.parse(localStorage.getItem(key));
+      const week = pick(value);
+      if (week?.[5]) {
+        week[5] = week[5].filter((t) => t !== '12:00');
+        localStorage.setItem(key, JSON.stringify(value));
+      }
+    } catch { /* повреждённое значение заменится стандартным при чтении */ }
+  }
+  localStorage.setItem('noSaturdayNoon', '1');
+}
+dropSaturdaySlot();
 
 function loadSchedule() {
   try {
@@ -192,7 +209,7 @@ function renderList() {
     if (label !== day) list.append(el('h3', (day = label)));
     const item = el('button', undefined, `item ${a.status}`);
     item.type = 'button';
-    item.append(el('b', timeRange(a)), el('span', clientOf(a).name), el('small', STATUSES[a.status]));
+    item.append(el('b', timeRange(a)), el('span', `${a.seriesId ? '↻ ' : ''}${clientOf(a).name}`), el('small', STATUSES[a.status]));
     item.onclick = () => openView(a.id);
     list.append(item);
   }
@@ -252,9 +269,10 @@ function openView(id) {
   const c = clientOf(a);
   $('viewName').textContent = c.name;
   const fields = [['Дата', fmtDay.format(a.start)], ['Время', timeRange(a)],
-    ['Телефон', c.phone || 'не указан'], ['Стоимость', a.clientId === null ? 'нет' : money(priceOf(a))], ['Статус', STATUSES[a.status]], ['Пометка', a.note || 'нет']];
+    ['Повтор', a.seriesId ? 'постоянный приём' : 'разовый'], ['Телефон', c.phone || 'не указан'], ['Стоимость', a.clientId === null ? 'нет' : money(priceOf(a))], ['Статус', STATUSES[a.status]], ['Пометка', a.note || 'нет']];
   $('viewFields').replaceChildren(...fields.flatMap(([k, v]) => [el('dt', k), el('dd', v)]));
   $('cancelAppt').hidden = a.status === 'cancelled';
+  $('cancelSeries').hidden = a.status === 'cancelled' || !a.seriesId;
   $('viewDlg').showModal();
 }
 
@@ -273,12 +291,25 @@ function openForm(a, slot) {
   const nextHour = new Date();
   nextHour.setHours(nextHour.getHours() + 1, 0, 0, 0);
   $('start').value = toInput(a?.start ?? slot ?? nextHour.getTime());
-  $('duration').value = a?.duration ?? 50;
+  $('duration').value = a?.duration ?? SLOT_MINUTES;
   $('status').value = a?.status ?? 'planned';
   $('note').value = a?.note ?? '';
   priceTouched = Boolean(a); // у готовой записи цена уже оговорена
   $('price').value = a ? (a.clientId === null ? '' : priceOf(a)) : slotPrice(new Date($('start').value).getTime());
   $('slotPriceBtn').hidden = !(slot && !a);
+
+  // Повтор настраивается у новой или разовой записи; у серии выбираем, что менять
+  const inSeries = Boolean(a?.seriesId);
+  const first = new Date($('start').value);
+  $('repeatKind').value = '';
+  $('repeatKindLabel').hidden = inSeries;
+  $('scopeLabel').hidden = !inSeries;
+  $('scope').value = 'one';
+  $('period').value = 'week';
+  $('times').value = 1;
+  repeatTouched = false;
+  repeatDefaults();
+  showRepeat();
   $('formDlg').showModal();
 }
 
@@ -294,11 +325,71 @@ function fillClient() {
   if (!blocked && !$('price').value && $('start').value) $('price').value = slotPrice(new Date($('start').value).getTime());
 }
 
-// Два интервала пересекаются, если каждый начинается раньше, чем кончается другой
-function findOverlap(a) {
-  if (a.status === 'cancelled') return undefined;
-  return state.appointments.find((b) =>
-    b.id !== a.id && b.status !== 'cancelled' && a.start < endOf(b) && b.start < endOf(a));
+let repeatTouched = false; // доктор сам менял дни или дату окончания
+
+// День недели и срок берём из даты первого приёма, пока их не поменяли руками
+function repeatDefaults() {
+  if (repeatTouched || !$('start').value) return;
+  const first = new Date($('start').value);
+  for (const box of $('weekdays').querySelectorAll('input')) box.checked = Number(box.value) === weekday(first.getTime());
+  if ($('period').value === 'week') $('times').value = 1;
+  const until = new Date(first);
+  until.setMonth(until.getMonth() + 3);
+  $('until').value = toInput(until.getTime()).slice(0, 10);
+}
+
+function showRepeat() {
+  const on = !$('repeatKindLabel').hidden && $('repeatKind').value === 'series';
+  $('repeatBox').hidden = !on;
+  $('times').required = $('until').required = on;
+}
+
+const checkedDays = () => [...$('weekdays').querySelectorAll('input:checked')].map((b) => Number(b.value));
+
+// Даты постоянного приёма. Возвращает { starts } или { error }
+function seriesStarts(first) {
+  const days = checkedDays();
+  const count = Number($('times').value);
+  const monthly = $('period').value === 'month';
+  if (!days.length) return { error: 'Отметь дни недели.' };
+  if (!monthly && count !== days.length) return { error: `В неделю ${count} раз: отметь столько же дней (сейчас ${days.length}).` };
+  const perDay = count / days.length;
+  if (monthly && (!Number.isInteger(perDay) || perDay > 4)) {
+    return { error: 'В месяц: число приёмов должно делиться на число дней, не больше 4 на каждый день.' };
+  }
+  const last = new Date(`${$('until').value}T23:59`).getTime();
+  const limit = new Date(first);
+  limit.setFullYear(limit.getFullYear() + 1);
+  if (!(last >= first) || last > limit.getTime() + 86400000) return { error: 'Дата окончания: не раньше первого приёма и не дальше года.' };
+
+  // Для «в месяц»: какие по счёту такие дни недели в месяце брать (0 = первый)
+  const nth = (ms) => Math.floor((new Date(ms).getDate() - 1) / 7);
+  const chosen = new Set(Array.from({ length: perDay }, (_, k) => (Math.min(nth(first), 3) + Math.round((k * 4) / perDay)) % 4));
+
+  const starts = [];
+  for (let n = 0, t = first; t <= last; t = addDays(first, ++n)) {
+    if (days.includes(weekday(t)) && (!monthly || chosen.has(nth(t)))) starts.push(t);
+  }
+  return starts.length ? { starts } : { error: 'До этой даты нет ни одного подходящего дня.' };
+}
+
+// Следующие запланированные приёмы той же серии
+const nextInSeries = (a) => state.appointments.filter((b) =>
+  b.seriesId === a.seriesId && b.id !== a.id && b.start > a.start && b.status === 'planned');
+
+// Переносим на остальные только то, что доктор действительно изменил
+function applyChanges(before, after, target) {
+  const result = { ...target };
+  for (const key of ['clientId', 'duration', 'note']) {
+    if (after[key] !== before[key]) result[key] = after[key];
+  }
+  if (priceTouched && after.price !== priceOf(before)) result.price = after.price;
+  if (after.start !== before.start) {
+    const midnight = (ms) => new Date(ms).setHours(0, 0, 0, 0);
+    const dayShift = Math.round((midnight(after.start) - midnight(before.start)) / 86400000);
+    result.start = atTime(addDays(target.start, dayShift), toInput(after.start).slice(11));
+  }
+  return result;
 }
 
 async function saveForm(event) {
@@ -312,6 +403,7 @@ async function saveForm(event) {
   if (!selected && same && !confirm('Пациент с таким именем уже есть. Создать ещё одного?')) return;
 
   const client = blocked ? null : { id: selected || newId(), name, phone: $('phone').value.trim() };
+  const before = state.appointments.find((x) => x.id === currentId);
   const appt = {
     id: currentId ?? newId(),
     clientId: client?.id ?? null,
@@ -320,17 +412,44 @@ async function saveForm(event) {
     status: $('status').value,
     note: $('note').value.trim(),
     price: blocked ? null : Number($('price').value),
+    seriesId: before?.seriesId,
   };
-  const busy = findOverlap(appt);
-  if (busy && !confirm(`Пересечение с записью ${timeRange(busy)}. Всё равно сохранить?`)) return;
+
+  let batch = [appt];
+  if (!$('repeatBox').hidden) {
+    const { starts, error } = seriesStarts(appt.start);
+    if (error) return alert(error);
+    appt.seriesId = newId();
+    const copy = (start) => ({ ...appt, id: newId(), start, status: 'planned',
+      price: blocked ? null : priceTouched ? appt.price : slotPrice(start) });
+    // Имеющаяся запись остаётся как есть и становится первой в серии
+    const day = new Date(appt.start).setHours(0, 0, 0, 0);
+    batch = before ? [appt, ...starts.filter((t) => t >= addDays(day, 1)).map(copy)] : starts.map(copy);
+    const range = `${fmtDay.format(batch[0].start)} — ${fmtDay.format(batch.at(-1).start)}`;
+    if (!confirm(`Записей будет: ${batch.length}.\n${range}\nСохранить?`)) return;
+  } else if (before?.seriesId && $('scope').value === 'next') {
+    batch = [appt, ...nextInSeries(before).map((b) => applyChanges(before, appt, b))];
+  }
+
+  // Пересечения ищем только с записями, которые сейчас не меняются
+  const ids = new Set(batch.map((b) => b.id));
+  const busy = batch.filter((b) => b.status !== 'cancelled' && state.appointments.some((x) =>
+    !ids.has(x.id) && x.status !== 'cancelled' && b.start < endOf(x) && x.start < endOf(b)));
+  if (busy.length) {
+    const dates = busy.slice(0, 5).map((b) => `${fmtDay.format(b.start)} ${fmtTime.format(b.start)}`).join('\n');
+    if (!confirm(`Пересечения с другими записями (${busy.length}):\n${dates}\nВсё равно сохранить?`)) return;
+  }
 
   try {
-    await write((clients, appointments) => { if (client) clients.put(client); appointments.put(appt); });
+    await write((clients, appointments) => {
+      if (client) clients.put(client);
+      batch.forEach((b) => appointments.put(b));
+    });
   } catch (e) {
     return alert(`Не удалось сохранить: ${e?.message ?? e}`);
   }
   $('formDlg').close();
-  weekStart = mondayOf(appt.start); // показываем неделю сохранённой записи
+  weekStart = mondayOf(batch[0].start); // показываем неделю сохранённой записи
   await refresh();
 }
 
@@ -348,11 +467,12 @@ function saveSlotPrice() {
   render();
 }
 
-async function cancelAppointment() {
-  if (!confirm('Отменить этот приём?')) return;
+async function cancelAppointment(withNext) {
   const a = state.appointments.find((x) => x.id === currentId);
+  const batch = withNext ? [a, ...nextInSeries(a)] : [a];
+  if (!confirm(withNext ? `Отменить приёмов: ${batch.length}?` : 'Отменить этот приём?')) return;
   try {
-    await write((_, appointments) => appointments.put({ ...a, status: 'cancelled' }));
+    await write((_, appointments) => batch.forEach((b) => appointments.put({ ...b, status: 'cancelled' })));
   } catch (e) {
     return alert(`Не удалось отменить: ${e?.message ?? e}`);
   }
@@ -435,10 +555,25 @@ $('editBtn').onclick = () => {
   $('viewDlg').close();
   openForm(a);
 };
-$('cancelAppt').onclick = cancelAppointment;
+$('cancelAppt').onclick = () => cancelAppointment(false);
+$('cancelSeries').onclick = () => cancelAppointment(true);
+DAY_NAMES.forEach((name, i) => {
+  const box = el('input');
+  box.type = 'checkbox';
+  box.value = i;
+  // «В неделю»: число раз равно числу отмеченных дней, подставляем сами
+  box.onchange = () => { if ($('period').value === 'week') $('times').value = checkedDays().length || 1; };
+  const label = el('label', name);
+  label.prepend(box);
+  $('weekdays').append(label);
+});
+$('repeatKind').onchange = showRepeat;
+$('weekdays').addEventListener('change', () => { repeatTouched = true; });
+$('until').onchange = () => { repeatTouched = true; };
 $('clientId').onchange = fillClient;
 $('price').oninput = () => { priceTouched = true; };
 $('start').onchange = () => {
+  repeatDefaults();
   if (!priceTouched && $('start').value) $('price').value = slotPrice(new Date($('start').value).getTime());
 };
 $('slotPriceBtn').onclick = saveSlotPrice;
